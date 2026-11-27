@@ -1,0 +1,65 @@
+name: policy-watch
+
+on:
+  schedule:
+    - cron: "0 0 * * 1"   # every Monday 09:00 KST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch policy pages
+        run: |
+          python3 - <<'PY'
+          import re, urllib.request, html, pathlib
+          pages = {
+            "groq-rate-limits": "https://console.groq.com/docs/rate-limits",
+            "groq-stt": "https://console.groq.com/docs/speech-to-text",
+            "gemini-pricing": "https://ai.google.dev/gemini-api/docs/pricing",
+            "gemini-rate-limits": "https://ai.google.dev/gemini-api/docs/rate-limits",
+            "gemini-models": "https://ai.google.dev/gemini-api/docs/models",
+          }
+          keep = re.compile(r"(RPM|RPD|TPM|TPD|ASH|ASD|free|Free|무료|limit|Limit|whisper|gemini-|flash|per day|per minute|\$)")
+          for name, url in pages.items():
+            try:
+              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (policy-watch)"})
+              raw = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "ignore")
+            except Exception as e:
+              print(f"skip {name}: {e}")
+              continue
+            raw = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", raw)
+            text = html.unescape(re.sub(r"(?s)<[^>]+>", "\n", raw))
+            lines = []
+            for l in text.splitlines():
+              l = " ".join(l.split())
+              if l and len(l) < 300 and keep.search(l) and l not in lines:
+                lines.append(l)
+            pathlib.Path(f"watch/{name}.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            print(f"{name}: {len(lines)} lines")
+          PY
+      - name: Open an issue when something changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add watch
+          if git diff --cached --quiet; then
+            echo "no changes"; exit 0
+          fi
+          git diff --cached --stat > /tmp/stat.txt
+          git diff --cached -U0 -- watch | head -c 60000 > /tmp/diff.txt
+          git -c user.name="policy-watch" -c user.email="actions@users.noreply.github.com" commit -q -m "policy-watch: snapshot $(date -u +%F)"
+          git push -q
+          {
+            echo "Groq / Gemini 한도·요금 안내 페이지 내용이 바뀌었습니다. 확인 후 필요하면 config.json을 고치세요."
+            echo
+            echo '```'; cat /tmp/stat.txt; echo '```'
+            echo
+            echo '```diff'; cat /tmp/diff.txt; echo '```'
+          } > /tmp/body.md
+          gh issue create --title "정책 페이지 변경 감지 $(date -u +%F)" --body-file /tmp/body.md
