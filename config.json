@@ -3,12 +3,18 @@
   "notices": [],
   "stt_model": "whisper-large-v3",
   "llm_model": "gemini-3.6-flash",
-  "llm_fallback_models": ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+  "llm_fallback_models": ["gemini-3-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite"],
+  "notes_model": "gemini-3.5-flash-lite",
+  "notes_fallback_models": ["gemini-3.1-flash-lite"],
   "llm_min_chars": 30,
   "limits": {
     "groq_daily_audio_seconds": 28800,
     "groq_daily_requests": 2000,
-    "gemini_daily_requests": 200
+    "gemini_daily_requests": 200,
+    "max_defers": 120,
+    "segment_note_group_minutes": 10,
+    "gemini_min_interval_flash_sec": 12,
+    "gemini_min_interval_lite_sec": 4
   },
   "disabled_features": [],
   "hallucination_filters": [
@@ -22,6 +28,7 @@
     "다음 시간에 만나요",
     "MBC 뉴스",
     "Thanks for watching",
-    "Thank you for watching"
+    "Thank you for watching",
+    "오늘의 영상은 여기까지입니다"
   ]
 }
